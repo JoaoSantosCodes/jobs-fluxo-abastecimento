@@ -1,73 +1,57 @@
 @echo off
 setlocal enabledelayedexpansion
-chcp 65001 >nul
 title DPSP - Jobs Fluxo Abastecimento People
 
 cd /d "%~dp0"
 
 set "PORTA=8041"
 set "URL=http://127.0.0.1:%PORTA%"
-set "PID_FILE=%~dp0data\server.pid"
 
 echo.
-echo  ============================================================
-echo   DPSP - JOBS FLUXO ABASTECIMENTO PEOPLE
-echo   Porta: %PORTA%
-echo  ============================================================
+echo  DPSP - JOBS FLUXO ABASTECIMENTO PEOPLE
+echo  Porta: %PORTA%
 echo.
 
-:: ── Verifica se Python existe ────────────────────────────────────────────────
+:: Verifica Python
 where python >nul 2>nul
 if errorlevel 1 (
-    echo  [ERRO] Python nao encontrado no PATH.
-    echo  Instale o Python 3.9+ e tente novamente.
+    echo [ERRO] Python nao encontrado no PATH.
     pause
     exit /b 1
 )
 
-:: ── Verifica se ja esta rodando nessa porta ───────────────────────────────────
+:: Ja esta rodando?
 netstat -ano | findstr /r /c:"127\.0\.0\.1:%PORTA% .*LISTENING" >nul 2>nul
 if not errorlevel 1 (
-    echo  [OK] Servidor ja esta em execucao em %URL%
-    echo  Abrindo navegador...
-    echo.
+    echo [OK] Servidor ja em execucao. Abrindo navegador...
     start "" "%URL%"
     timeout /t 2 >nul
     exit /b 0
 )
 
-:: ── Cria pasta data se nao existir ────────────────────────────────────────────
+:: Cria pasta de dados se nao existir
 if not exist "%~dp0data\" mkdir "%~dp0data\"
 
-:: ── Inicia servidor em janela separada (background) ──────────────────────────
-echo  Iniciando servidor Python em background...
-start "DPSP Jobs Abastecimento - Servidor" /min cmd /c "cd /d "%~dp0" && python server.py --port %PORTA% --no-browser > data\server.log 2>&1"
+:: Inicia servidor em janela separada minimizada
+echo Iniciando servidor...
+start "DPSP Jobs Servidor" /min cmd /c "cd /d "%~dp0" && python server.py --port %PORTA% --no-browser > data\server.log 2>&1"
 
-:: ── Aguarda o servidor subir (tenta por ate 15 segundos) ─────────────────────
-echo  Aguardando servidor iniciar...
-set /a TENTATIVAS=0
-:AGUARDA
-set /a TENTATIVAS+=1
-if %TENTATIVAS% gtr 15 (
-    echo.
-    echo  [AVISO] Servidor demorou mais que o esperado.
-    echo  Verifique data\server.log para detalhes.
-    echo  Tentando abrir o navegador mesmo assim...
-    goto ABRIR
+:: Aguarda porta ficar disponivel (ate 15 segundos)
+set /a N=0
+:WAIT
+set /a N+=1
+if %N% gtr 15 (
+    echo [AVISO] Servidor demorou. Verifique data\server.log
+    goto OPEN
 )
 timeout /t 1 >nul
 netstat -ano | findstr /r /c:"127\.0\.0\.1:%PORTA% .*LISTENING" >nul 2>nul
-if errorlevel 1 goto AGUARDA
+if errorlevel 1 goto WAIT
 
-:ABRIR
+:OPEN
+echo [OK] Servidor em %URL%
+echo Para encerrar: Parar_Jobs_Abastecimento.bat
 echo.
-echo  [OK] Servidor em execucao: %URL%
-echo.
-echo  Para encerrar: execute Parar_Jobs_Abastecimento.bat
-echo  Logs: data\server.log
-echo.
-
-:: ── Abre o navegador ──────────────────────────────────────────────────────────
 start "" "%URL%"
 
 endlocal
