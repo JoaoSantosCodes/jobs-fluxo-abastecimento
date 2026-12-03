@@ -759,3 +759,186 @@ document.addEventListener('DOMContentLoaded', () => {
     copyText($('whatsapp-text').value);
   });
 });
+
+/* ── Histórico & Relatórios ─────────────────────────────────────────────── */
+
+// Inicializa abas principais
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.hidden = true);
+    btn.classList.add('active');
+    const target = document.getElementById(btn.dataset.tab);
+    if (target) target.hidden = false;
+    if (btn.dataset.tab === 'tab-history') loadHistory();
+  });
+});
+
+// Inicializa sub-abas do histórico
+document.querySelectorAll('.sub-tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.subtab-panel').forEach(p => p.hidden = true);
+    btn.classList.add('active');
+    const target = document.getElementById(btn.dataset.subtab);
+    if (target) target.hidden = false;
+  });
+});
+
+// ── Carrega histórico ─────────────────────────────────────────────────────
+
+async function loadHistory() {
+  const period = $('hist-period').value;
+  const job    = ($('hist-job').value   || '').trim();
+  const status = ($('hist-status').value || '').trim();
+  const params = new URLSearchParams({ period });
+  if (job)    params.append('job',    job);
+  if (status) params.append('status', status);
+
+  try {
+    const data = await api(`/api/history?${params}`);
+    if (!data.ok) { toast(data.error || 'Erro ao carregar histórico', 'err'); return; }
+    renderHistoryStats(data.stats);
+    renderHistoryIncidents(data.incidents || []);
+    renderHistoryTickets(data.tickets || []);
+    // Atualiza badge na aba
+    const badge = $('hist-badge');
+    if (badge) badge.textContent = String(data.incidents ? data.incidents.length : 0);
+  } catch (err) {
+    toast(`Erro: ${err.message}`, 'err');
+  }
+}
+
+// ── Renderiza KPIs do histórico ───────────────────────────────────────────
+
+function renderHistoryStats(s) {
+  if (!s) return;
+  $('hkpi-total').textContent  = s.total_incidents   ?? '—';
+  $('hkpi-crit').textContent   = s.criticos          ?? '—';
+  $('hkpi-jobs').textContent   = s.distinct_jobs     ?? '—';
+  $('hkpi-tkts').textContent   = s.new_tickets       ?? '—';
+  $('hkpi-avgdur').textContent = fmtSecs(s.avg_duration_secs ?? 0);
+
+  // Top Jobs
+  const section = $('top-jobs-section');
+  section.innerHTML = '';
+  if (s.top_jobs && s.top_jobs.length) {
+    const lbl = document.createElement('span');
+    lbl.style.cssText = 'font-size:11px;color:var(--text-muted);font-weight:600;text-transform:uppercase;align-self:center';
+    lbl.textContent = '🔝 Top:';
+    section.appendChild(lbl);
+    for (const j of s.top_jobs) {
+      const pill = document.createElement('div');
+      pill.className = 'top-job-pill';
+      pill.innerHTML = `${esc(truncate(j.job, 40))} <strong>${j.count}x</strong>`;
+      section.appendChild(pill);
+    }
+  }
+}
+
+// ── Renderiza tabela de incidentes do histórico ───────────────────────────
+
+function renderHistoryIncidents(incidents) {
+  const tbody = $('hist-inc-tbody');
+  tbody.innerHTML = '';
+  $('subtab-inc-count').textContent = String(incidents.length);
+
+  for (const r of incidents) {
+    const tr   = document.createElement('tr');
+    const sev  = r.severity || 0;
+    if (sev >= 4) tr.classList.add('row-crit');
+    else if (sev === 3) tr.classList.add('row-warn');
+
+    const glpiCell = r.ticket_id
+      ? `<a class="glpi-link" href="${esc(r.ticket_url)}" target="_blank">#${r.ticket_id}</a>`
+      : '—';
+
+    tr.innerHTML = `
+      <td style="white-space:nowrap;color:var(--text-muted)">${esc(r.recorded_at)}</td>
+      <td title="${esc(r.job_name)}">${esc(truncate(r.job_name, 50))}</td>
+      <td style="color:var(--text-muted)">${esc(r.host)}</td>
+      <td><span class="sev-badge sev-${sev}">${esc(r.severity_label || String(sev))}</span></td>
+      <td><span class="status-badge ${statusClass(r.status)}">${esc(r.status)}</span></td>
+      <td style="white-space:nowrap">${esc(r.started_at)}</td>
+      <td class="${durClass(r.duration_secs || 0)}">${esc(r.duration)}</td>
+      <td>${glpiCell}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  if (!incidents.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px">Nenhum registro encontrado.</td></tr>';
+  }
+}
+
+// ── Renderiza tabela de chamados do histórico ─────────────────────────────
+
+function renderHistoryTickets(tickets) {
+  const tbody = $('hist-tkt-tbody');
+  tbody.innerHTML = '';
+  $('subtab-tkt-count').textContent = String(tickets.length);
+
+  for (const r of tickets) {
+    const tr  = document.createElement('tr');
+    const dup = r.duplicate
+      ? '<span class="dup-badge">Duplicado</span>'
+      : '<span style="color:var(--green);font-size:11px;font-weight:700">Novo</span>';
+
+    tr.innerHTML = `
+      <td style="white-space:nowrap;color:var(--text-muted)">${esc(r.recorded_at)}</td>
+      <td title="${esc(r.job_name)}">${esc(truncate(r.job_name, 50))}</td>
+      <td style="color:var(--text-muted)">${esc(r.host)}</td>
+      <td><a class="glpi-link" href="${esc(r.glpi_url)}" target="_blank">#${r.glpi_id}</a></td>
+      <td title="${esc(r.glpi_title)}">${esc(truncate(r.glpi_title, 60))}</td>
+      <td>${dup}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  if (!tickets.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">Nenhum chamado registrado.</td></tr>';
+  }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function fmtSecs(secs) {
+  secs = Math.max(0, Math.floor(secs || 0));
+  if (secs < 60)   return `${secs}s`;
+  if (secs < 3600) return `${Math.floor(secs/60)}min`;
+  const h = Math.floor(secs/3600);
+  const m = Math.floor((secs%3600)/60);
+  return m ? `${h}h ${m.toString().padStart(2,'0')}m` : `${h}h`;
+}
+
+// ── Exportações ───────────────────────────────────────────────────────────
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Botão filtrar
+  $('btn-hist-search').addEventListener('click', loadHistory);
+  $('hist-period').addEventListener('change', loadHistory);
+
+  // Exportar WhatsApp
+  $('btn-exp-wpp').addEventListener('click', async () => {
+    const period = $('hist-period').value;
+    try {
+      const res = await fetch(`/api/report?period=${period}&format=whatsapp`);
+      const txt = await res.text();
+      copyText(txt);
+      toast('Relatório WhatsApp copiado!', 'ok');
+    } catch (err) { toast(`Erro: ${err.message}`, 'err'); }
+  });
+
+  // Exportar HTML (abre numa aba)
+  $('btn-exp-html').addEventListener('click', () => {
+    const period = $('hist-period').value;
+    window.open(`/api/report?period=${period}&format=html`, '_blank');
+  });
+
+  // Exportar CSV (download)
+  $('btn-exp-csv').addEventListener('click', () => {
+    const period = $('hist-period').value;
+    const a = document.createElement('a');
+    a.href     = `/api/report?period=${period}&format=csv&download=1`;
+    a.download = `relatorio_jobs_${period}.csv`;
+    a.click();
+  });
+});

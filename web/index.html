@@ -48,8 +48,14 @@
     </div>
   </section>
 
-  <!-- Tabela de incidentes -->
-  <main class="main">
+  <!-- Abas -->
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="tab-incidents">🔴 Incidentes Ativos</button>
+    <button class="tab-btn" data-tab="tab-history">📋 Histórico &amp; Relatórios <span id="hist-badge" class="tab-badge"></span></button>
+  </nav>
+
+  <!-- ── ABA: Incidentes Ativos ───────────────────────────────────────────── -->
+  <main class="main tab-panel" id="tab-incidents">
     <div class="table-header">
       <h2 class="table-title">Incidentes Ativos</h2>
       <span id="incident-count" class="badge"></span>
@@ -61,21 +67,112 @@
     </div>
 
     <div class="table-wrap" id="table-wrap">
-      <table class="incident-table" id="incident-table">
+      <table class="incident-table">
         <thead>
           <tr>
-            <th class="col-sev">Sev.</th>
-            <th class="col-job">Job / Trigger</th>
-            <th class="col-host">Host</th>
-            <th class="col-status">Status</th>
-            <th class="col-start">Início</th>
-            <th class="col-dur">Duração</th>
-            <th class="col-actions">Ações</th>
+            <th>Sev.</th>
+            <th>Job / Trigger</th>
+            <th>Host</th>
+            <th>Status</th>
+            <th>Início</th>
+            <th>Duração</th>
+            <th>Ações</th>
           </tr>
         </thead>
         <tbody id="incident-tbody"></tbody>
       </table>
     </div>
+  </main>
+
+  <!-- ── ABA: Histórico & Relatórios ─────────────────────────────────────── -->
+  <main class="main tab-panel" id="tab-history" hidden>
+
+    <!-- Filtros -->
+    <div class="hist-toolbar">
+      <div class="hist-filters">
+        <label class="filter-label">Período
+          <select id="hist-period" class="filter-select">
+            <option value="today">Hoje</option>
+            <option value="24h">Últimas 24h</option>
+            <option value="7d" selected>Últimos 7 dias</option>
+            <option value="30d">Últimos 30 dias</option>
+            <option value="all">Todo o histórico</option>
+          </select>
+        </label>
+        <label class="filter-label">Job
+          <input id="hist-job" class="filter-input" type="text" placeholder="filtrar por job…">
+        </label>
+        <label class="filter-label">Status
+          <input id="hist-status" class="filter-input" type="text" placeholder="FALHA, LENTO…">
+        </label>
+        <button id="btn-hist-search" class="pill-btn">🔍 Filtrar</button>
+      </div>
+      <div class="hist-exports">
+        <span class="export-label">Exportar:</span>
+        <button class="pill-btn pill-green" id="btn-exp-wpp"  title="Copiar relatório para WhatsApp">📋 WhatsApp</button>
+        <button class="pill-btn"            id="btn-exp-html" title="Baixar relatório HTML">📄 HTML</button>
+        <button class="pill-btn"            id="btn-exp-csv"  title="Baixar CSV para Excel">⬇ CSV</button>
+      </div>
+    </div>
+
+    <!-- KPIs do histórico -->
+    <div class="hist-kpis" id="hist-kpis">
+      <div class="hkpi"><span class="hkpi-val" id="hkpi-total">—</span><span class="hkpi-lbl">Incidentes</span></div>
+      <div class="hkpi"><span class="hkpi-val hkpi-red"  id="hkpi-crit">—</span><span class="hkpi-lbl">Críticos</span></div>
+      <div class="hkpi"><span class="hkpi-val hkpi-blue" id="hkpi-jobs">—</span><span class="hkpi-lbl">Jobs afetados</span></div>
+      <div class="hkpi"><span class="hkpi-val hkpi-green" id="hkpi-tkts">—</span><span class="hkpi-lbl">Chamados GLPI</span></div>
+      <div class="hkpi"><span class="hkpi-val hkpi-yellow" id="hkpi-avgdur">—</span><span class="hkpi-lbl">Duração média</span></div>
+    </div>
+
+    <!-- Top Jobs -->
+    <div id="top-jobs-section" class="top-jobs-section"></div>
+
+    <!-- Sub-abas Incidentes / Chamados -->
+    <div class="sub-tabs">
+      <button class="sub-tab-btn active" data-subtab="subtab-inc">Incidentes (<span id="subtab-inc-count">0</span>)</button>
+      <button class="sub-tab-btn" data-subtab="subtab-tkt">Chamados GLPI (<span id="subtab-tkt-count">0</span>)</button>
+    </div>
+
+    <!-- Tabela de incidentes histórico -->
+    <div id="subtab-inc" class="subtab-panel">
+      <div class="table-wrap">
+        <table class="incident-table">
+          <thead>
+            <tr>
+              <th>Registrado em</th>
+              <th>Job</th>
+              <th>Host</th>
+              <th>Sev.</th>
+              <th>Status</th>
+              <th>Início</th>
+              <th>Duração</th>
+              <th>GLPI</th>
+            </tr>
+          </thead>
+          <tbody id="hist-inc-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tabela de chamados histórico -->
+    <div id="subtab-tkt" class="subtab-panel" hidden>
+      <div class="table-wrap">
+        <table class="incident-table">
+          <thead>
+            <tr>
+              <th>Abertura</th>
+              <th>Job</th>
+              <th>Host</th>
+              <th>Chamado</th>
+              <th>Título</th>
+              <th>Duplicado</th>
+            </tr>
+          </thead>
+          <tbody id="hist-tkt-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
   </main>
 
   <!-- Toast -->
@@ -98,7 +195,7 @@
     </div>
   </div>
 
-  <!-- Modal WhatsApp (incidente individual) -->
+  <!-- Modal WhatsApp -->
   <div id="modal-whatsapp" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-header">

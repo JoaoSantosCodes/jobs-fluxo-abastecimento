@@ -329,3 +329,168 @@ body {
   text-decoration: none;
 }
 .ticket-link:hover { text-decoration: underline; }
+
+/* ── Abas principais ─────────────────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 20px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+}
+.tab-btn {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 18px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+  white-space: nowrap;
+}
+.tab-btn:hover  { color: var(--text); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-badge {
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.tab-panel[hidden] { display: none; }
+
+/* ── Histórico toolbar ───────────────────────────────────────────────────── */
+.hist-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-top: 4px;
+}
+.hist-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.filter-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.filter-select, .filter-input {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 5px 10px;
+  font-size: 12px;
+  min-width: 120px;
+}
+.filter-select:focus, .filter-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.hist-exports {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.export-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+/* ── KPIs do histórico ───────────────────────────────────────────────────── */
+.hist-kpis {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.hkpi {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 110px;
+  gap: 2px;
+}
+.hkpi-val  { font-size: 24px; font-weight: 800; color: var(--blue); }
+.hkpi-lbl  { font-size: 10px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+.hkpi-red    { color: var(--red); }
+.hkpi-green  { color: var(--green); }
+.hkpi-yellow { color: var(--yellow); }
+.hkpi-blue   { color: var(--blue); }
+
+/* ── Top Jobs ────────────────────────────────────────────────────────────── */
+.top-jobs-section {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.top-job-pill {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.top-job-pill strong { color: var(--accent); }
+
+/* ── Sub-abas ────────────────────────────────────────────────────────────── */
+.sub-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.sub-tab-btn {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.sub-tab-btn:hover  { color: var(--text); }
+.sub-tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+.subtab-panel[hidden] { display: none; }
+
+/* Link GLPI na tabela de histórico */
+.glpi-link { color: #93C5FD; text-decoration: none; font-weight: 600; }
+.glpi-link:hover { text-decoration: underline; }
+.dup-badge {
+  background: #422006;
+  color: #FDBA74;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+/* Linhas críticas/aviso na tabela de histórico */
+.row-crit td { border-left: 3px solid var(--red); }
+.row-warn td { border-left: 3px solid var(--orange); }

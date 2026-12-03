@@ -18,6 +18,7 @@ from typing import Any
 
 from config import APP_DIR, resolve_glpi_config, resolve_zabbix_config
 from glpi_client import GLPIClient, GLPIError, make_client as make_glpi
+from history_store import HistoryStore
 from zabbix_client import ZabbixError, make_client as make_zabbix
 
 WEB_DIR       = APP_DIR / "web"
@@ -41,6 +42,9 @@ _TICKETS: dict[str, dict[str, Any]] = {}
 # abrindo dois chamados para o mesmo host/trigger
 _OPEN_LOCKS: dict[str, threading.Lock] = {}
 _OPEN_LOCKS_LOCK = threading.Lock()
+
+# ── Histórico persistente ─────────────────────────────────────────────────────
+_HISTORY = HistoryStore()
 
 
 def _incident_key(incident: dict[str, Any]) -> str:
@@ -77,6 +81,11 @@ def _fetch_incidents(force: bool = False) -> dict[str, Any]:
             # Injeta chave estável em cada incidente
             for inc in incidents:
                 inc["incident_key"] = _incident_key(inc)
+                # Grava no histórico cada incidente detectado
+                try:
+                    _HISTORY.record_incident(inc)
+                except Exception:
+                    pass
             _CACHE_DATA = incidents
             _CACHE_TS   = time.time()
             with _TICKETS_LOCK:
@@ -241,6 +250,54 @@ class JobsHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "message": msg})
             return
 
+        # ── Histórico ─────────────────────────────────────────────────────
+        if path == "/api/history":
+            period = (qs.get("period") or ["7d"])[0]
+            job    = (qs.get("job")    or [""])[0]
+            status = (qs.get("status") or [""])[0]
+            limit  = _safe_int((qs.get("limit") or ["200"])[0], 200)
+            incidents_hist = _HISTORY.query_incidents(period, job, status, limit)
+            tickets_hist   = _HISTORY.query_tickets(period, limit)
+            stats          = _HISTORY.stats(period)
+            self._send_json(200, {
+                "ok": True,
+                "stats": stats,
+                "incidents": incidents_hist,
+                "tickets": tickets_hist,
+            })
+            return
+
+        # ── Relatório exportado ────────────────────────────────────────────
+        if path == "/api/report":
+            period = (qs.get("period") or ["7d"])[0]
+            fmt    = (qs.get("format") or ["html"])[0].lower()
+            dl     = (qs.get("download") or ["0"])[0] == "1"
+            ts     = time.strftime("%Y%m%d_%H%M%S")
+
+            if fmt == "whatsapp":
+                content = _HISTORY.export_whatsapp(period).encode("utf-8")
+                ctype    = "text/plain; charset=utf-8"
+                filename = f"relatorio_jobs_{ts}.txt"
+            elif fmt == "csv":
+                content  = _HISTORY.export_csv(period).encode("utf-8-sig")
+                ctype    = "text/csv; charset=utf-8"
+                filename = f"relatorio_jobs_{ts}.csv"
+            else:  # html
+                content  = _HISTORY.export_html(period).encode("utf-8")
+                ctype    = "text/html; charset=utf-8"
+                filename = f"relatorio_jobs_{ts}.html"
+
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            if dl:
+                self.send_header("Content-Disposition",
+                                 f'attachment; filename="{filename}"')
+            self.end_headers()
+            self.wfile.write(content)
+            return
+
         self.send_response(404); self.end_headers()
 
     # ── POST ──────────────────────────────────────────────────────────────────
@@ -319,6 +376,17 @@ class JobsHandler(http.server.BaseHTTPRequestHandler):
                 }
                 with _TICKETS_LOCK:
                     _TICKETS[key] = ticket_record
+
+                # Grava chamado no histórico
+                try:
+                    _HISTORY.record_ticket(
+                        incident, result["id"], result["url"], result["title"],
+                        duplicate=False, whatsapp_msg=result.get("whatsapp", ""),
+                    )
+                    _HISTORY.record_incident(incident, ticket_id=result["id"],
+                                             ticket_url=result["url"])
+                except Exception:
+                    pass
 
                 result["whatsapp"]  = _format_whatsapp(incident, result["id"])
                 result["duplicate"] = False
