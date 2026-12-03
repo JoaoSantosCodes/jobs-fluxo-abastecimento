@@ -31,23 +31,65 @@ _CACHE_DATA: list[dict[str, Any]] = []
 _CACHE_TS: float = 0.0
 _CACHE_TTL       = 60.0   # segundos
 
+# ── Registro de chamados abertos ──────────────────────────────────────────────
+# Chave: "host_id:object_id" (estável — não usa event_id que muda a cada disparo)
+# Valor: {"id": int, "url": str, "title": str, "opened_at": float}
+_TICKETS_LOCK = threading.Lock()
+_TICKETS: dict[str, dict[str, Any]] = {}
+
+# Lock por chave de incidente: impede duas requisições simultâneas
+# abrindo dois chamados para o mesmo host/trigger
+_OPEN_LOCKS: dict[str, threading.Lock] = {}
+_OPEN_LOCKS_LOCK = threading.Lock()
+
+
+def _incident_key(incident: dict[str, Any]) -> str:
+    """Chave estável para identificar um incidente: host_id + object_id (trigger)."""
+    host_id   = str(incident.get("host_id")   or "")
+    object_id = str(incident.get("object_id") or "")
+    # Fallback: se não vier host_id, usa o nome do host + nome do problema
+    if not host_id:
+        host_id = str(incident.get("host") or "")
+    if not object_id:
+        object_id = str(incident.get("name") or "")
+    return f"{host_id}:{object_id}"
+
+
+def _get_or_create_open_lock(key: str) -> threading.Lock:
+    with _OPEN_LOCKS_LOCK:
+        if key not in _OPEN_LOCKS:
+            _OPEN_LOCKS[key] = threading.Lock()
+        return _OPEN_LOCKS[key]
+
 
 def _fetch_incidents(force: bool = False) -> dict[str, Any]:
     global _CACHE_DATA, _CACHE_TS
     with _CACHE_LOCK:
         if not force and (time.time() - _CACHE_TS) < _CACHE_TTL and _CACHE_DATA is not None:
+            with _TICKETS_LOCK:
+                tickets_snapshot = dict(_TICKETS)
             return {"ok": True, "cached": True, "incidents": _CACHE_DATA,
-                    "total": len(_CACHE_DATA), "fetched_at": _format_ts(_CACHE_TS)}
+                    "total": len(_CACHE_DATA), "fetched_at": _format_ts(_CACHE_TS),
+                    "tickets": tickets_snapshot}
         try:
             client    = make_zabbix()
             incidents = client.get_active_problems()
+            # Injeta chave estável em cada incidente
+            for inc in incidents:
+                inc["incident_key"] = _incident_key(inc)
             _CACHE_DATA = incidents
             _CACHE_TS   = time.time()
+            with _TICKETS_LOCK:
+                tickets_snapshot = dict(_TICKETS)
             return {"ok": True, "cached": False, "incidents": incidents,
-                    "total": len(incidents), "fetched_at": _format_ts(_CACHE_TS)}
+                    "total": len(incidents), "fetched_at": _format_ts(_CACHE_TS),
+                    "tickets": tickets_snapshot}
         except ZabbixError as exc:
+            with _TICKETS_LOCK:
+                tickets_snapshot = dict(_TICKETS)
             return {"ok": False, "error": str(exc), "incidents": _CACHE_DATA,
-                    "total": len(_CACHE_DATA), "fetched_at": _format_ts(_CACHE_TS)}
+                    "total": len(_CACHE_DATA), "fetched_at": _format_ts(_CACHE_TS),
+                    "tickets": tickets_snapshot}
 
 
 def _format_ts(ts: float) -> str:
@@ -226,14 +268,64 @@ class JobsHandler(http.server.BaseHTTPRequestHandler):
             incident = body.get("incident")
             if not incident:
                 self._send_json(400, {"ok": False, "error": "Dados do incidente não informados."}); return
+
+            key = _incident_key(incident)
+
+            # Pega ou cria o lock específico para esta chave de incidente
+            inc_lock = _get_or_create_open_lock(key)
+
+            # Tenta adquirir o lock sem bloquear:
+            # Se outro thread já está abrindo o mesmo chamado, retorna erro imediato
+            if not inc_lock.acquire(blocking=False):
+                self._send_json(409, {
+                    "ok": False,
+                    "error": "Abertura já em andamento para este incidente. Aguarde.",
+                    "duplicate": True,
+                })
+                return
+
             try:
-                client = make_glpi()
-                result = client.open_ticket(incident)
-                # Gera mensagem WhatsApp automaticamente
-                result["whatsapp"] = _format_whatsapp(incident, result.get("id"))
+                # Verifica se já existe chamado aberto para este host/trigger
+                with _TICKETS_LOCK:
+                    existing = _TICKETS.get(key)
+
+                if existing:
+                    # Já foi aberto — retorna o existente sem criar novo
+                    msg = _format_whatsapp(incident, existing["id"])
+                    self._send_json(200, {
+                        "ok": True,
+                        "duplicate": True,
+                        "id":       existing["id"],
+                        "url":      existing["url"],
+                        "title":    existing["title"],
+                        "whatsapp": msg,
+                        "message":  f"Chamado #{ existing['id']} já estava aberto para este incidente.",
+                    })
+                    return
+
+                # Abre de fato
+                try:
+                    client = make_glpi()
+                    result = client.open_ticket(incident)
+                except GLPIError as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)}); return
+
+                # Registra para evitar duplicatas futuras
+                ticket_record = {
+                    "id":        result["id"],
+                    "url":       result["url"],
+                    "title":     result["title"],
+                    "opened_at": time.time(),
+                }
+                with _TICKETS_LOCK:
+                    _TICKETS[key] = ticket_record
+
+                result["whatsapp"]  = _format_whatsapp(incident, result["id"])
+                result["duplicate"] = False
                 self._send_json(200, result)
-            except GLPIError as exc:
-                self._send_json(500, {"ok": False, "error": str(exc)})
+
+            finally:
+                inc_lock.release()
             return
 
         # ── Apenas formatar WhatsApp (sem abrir chamado) ───────────────────
@@ -269,6 +361,16 @@ class JobsHandler(http.server.BaseHTTPRequestHandler):
         # ── Forçar atualização do cache ───────────────────────────────────
         if path == "/api/incidents/refresh":
             self._send_json(200, _fetch_incidents(force=True))
+            return
+
+        # ── Limpar chamado do registro (incidente resolvido) ──────────────
+        if path == "/api/ticket/clear":
+            key = str(body.get("incident_key") or "").strip()
+            if not key:
+                self._send_json(400, {"ok": False, "error": "incident_key não informado."}); return
+            with _TICKETS_LOCK:
+                removed = _TICKETS.pop(key, None)
+            self._send_json(200, {"ok": True, "cleared": removed is not None})
             return
 
         self.send_response(404); self.end_headers()
