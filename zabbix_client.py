@@ -56,8 +56,27 @@ class ZabbixClient:
         return result.get("result")
 
     def test_connection(self) -> dict[str, Any]:
-        info = self._call("apiinfo.version", {})
-        return {"version": info}
+        """Testa a conexão. apiinfo.version não aceita Authorization header."""
+        payload = json.dumps({
+            "jsonrpc": "2.0", "method": "apiinfo.version", "params": {}, "id": 1
+        }).encode("utf-8")
+        ctx = ssl.create_default_context()
+        if not self.verify_ssl:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request(
+            self.url, data=payload,
+            headers={"Content-Type": "application/json-rpc"},  # sem Authorization
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout, context=ctx) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.URLError as exc:
+            raise ZabbixError(f"Erro de conexão: {exc}") from exc
+        if "error" in result:
+            raise ZabbixError(f"Zabbix API error: {result['error']}")
+        version = result.get("result", "?")
+        return {"version": version}
 
     # ── Busca de grupo de hosts ───────────────────────────────────────────────
 
