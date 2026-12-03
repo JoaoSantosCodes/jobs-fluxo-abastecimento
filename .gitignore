@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Credenciais locais
+.env
+!.env.example
+
+# Logs
+*.log

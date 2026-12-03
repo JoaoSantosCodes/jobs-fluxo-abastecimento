@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jobs Fluxo Abastecimento · DPSP</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%230F172A%22/><rect y=%220%22 width=%2264%22 height=%227%22 fill=%22%23E75E65%22/><text x=%2232%22 y=%2248%22 font-size=%2232%22 text-anchor=%22middle%22 fill=%22%23F97316%22>⚙</text></svg>">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <div class="brand">
+        <span class="brand-logo">DPSP</span>
+        <span class="brand-pill">JOBS PEOPLE</span>
+        <span class="brand-sub">FLUXO DE ABASTECIMENTO · MONITORAMENTO</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div id="status-bar" class="status-bar">
+        <span id="status-dot" class="status-dot"></span>
+        <span id="status-text">Carregando…</span>
+      </div>
+      <button id="btn-refresh" class="pill-btn" title="Atualizar incidentes agora">↻ Atualizar</button>
+      <button id="btn-whatsapp-all" class="pill-btn pill-green" title="Copiar resumo de todos os incidentes para WhatsApp">📋 WhatsApp Geral</button>
+      <button id="btn-config" class="pill-btn" title="Verificar conexões Zabbix / GLPI">⚙ Config</button>
+      <button id="btn-theme" class="pill-btn" title="Alternar tema">🌙</button>
+    </div>
+  </header>
+
+  <!-- KPIs -->
+  <section class="kpi-row" id="kpi-row">
+    <div class="kpi-card kpi-total">
+      <div class="kpi-value" id="kpi-total">—</div>
+      <div class="kpi-label">Total de Incidentes</div>
+    </div>
+    <div class="kpi-card kpi-crit">
+      <div class="kpi-value" id="kpi-crit">—</div>
+      <div class="kpi-label">Alto / Desastre</div>
+    </div>
+    <div class="kpi-card kpi-warn">
+      <div class="kpi-value" id="kpi-warn">—</div>
+      <div class="kpi-label">Médio / Aviso</div>
+    </div>
+    <div class="kpi-card kpi-updated">
+      <div class="kpi-value" id="kpi-updated">—</div>
+      <div class="kpi-label">Última atualização</div>
+    </div>
+  </section>
+
+  <!-- Tabela de incidentes -->
+  <main class="main">
+    <div class="table-header">
+      <h2 class="table-title">Incidentes Ativos</h2>
+      <span id="incident-count" class="badge"></span>
+    </div>
+
+    <div id="empty-state" class="empty-state" hidden>
+      <div class="empty-icon">✅</div>
+      <div class="empty-text">Nenhum incidente ativo no Fluxo de Abastecimento.</div>
+    </div>
+
+    <div class="table-wrap" id="table-wrap">
+      <table class="incident-table" id="incident-table">
+        <thead>
+          <tr>
+            <th class="col-sev">Sev.</th>
+            <th class="col-job">Job / Trigger</th>
+            <th class="col-host">Host</th>
+            <th class="col-status">Status</th>
+            <th class="col-start">Início</th>
+            <th class="col-dur">Duração</th>
+            <th class="col-actions">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="incident-tbody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Modal de configuração -->
+  <div id="modal-config" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Configurações de Conexão</h3>
+        <button id="btn-close-config" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="config-result" class="config-result"></div>
+        <div class="config-row">
+          <button id="btn-test-zabbix" class="pill-btn">🔍 Testar Zabbix</button>
+          <button id="btn-test-glpi"   class="pill-btn">🔍 Testar GLPI</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal WhatsApp (incidente individual) -->
+  <div id="modal-whatsapp" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📱 Mensagem WhatsApp</h3>
+        <button id="btn-close-whatsapp" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="whatsapp-text" class="whatsapp-textarea" readonly></textarea>
+        <div class="modal-actions">
+          <button id="btn-copy-whatsapp" class="pill-btn pill-green">📋 Copiar mensagem</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
