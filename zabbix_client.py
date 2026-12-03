@@ -85,8 +85,6 @@ class ZabbixClient:
             "suppressed": False,
             "acknowledged": False,
             "severities": [2, 3, 4, 5],
-            "sortfield": ["severity", "clock"],
-            "sortorder": "DESC",
             "limit": 200,
         }
 
@@ -101,8 +99,10 @@ class ZabbixClient:
         if not group_id:
             raw = [p for p in raw if _matches_jobs_filter(p)]
 
-        # Enriquece cada problema com dados do host
-        return [_enrich_problem(p) for p in raw]
+        # Enriquece e ordena localmente: maior severidade primeiro, depois clock desc
+        enriched = [_enrich_problem(p) for p in raw]
+        enriched.sort(key=lambda x: (-x["severity"], -x["clock"]))
+        return enriched
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

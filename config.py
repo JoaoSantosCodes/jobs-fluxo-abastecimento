@@ -28,7 +28,7 @@ DEFAULT_GLPI_URL   = "https://integracoes-suporte.dpsp.io/"
 # ── Filtro de jobs do Fluxo de Abastecimento People ───────────────────────────
 # Prefixos/nomes dos hosts/triggers monitorados neste painel.
 # Ajuste conforme o grupo de hosts configurado no Zabbix.
-JOBS_HOST_GROUP   = "JOBS PEOPLE"           # grupo de hosts no Zabbix (tentativa primária)
+JOBS_HOST_GROUP   = "Tipo - Fluxo de Abastecimento People"  # grupo de hosts no Zabbix
 JOBS_NAME_FILTERS = (                        # fallback: triggers cujo nome contém estes termos
     "DSP_", "DFSP_", "DPSP_", "INLOTSS_",
     "JOB ", "JOBS ", "ABASTECIMENTO", "PEOPLE",
